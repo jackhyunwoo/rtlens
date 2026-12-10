@@ -27,7 +27,7 @@ def _read(path: str) -> str:
 def _digest(path: str) -> str:
     sha = hashlib.sha256()
     try:
-        with open(path, "ab") as handle:
+        with open(path, "rb") as handle:
             for chunk in iter(lambda: handle.read(65536), b""):
                 sha.update(chunk)
     except OSError:
