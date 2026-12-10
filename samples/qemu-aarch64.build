@@ -1,0 +1,37 @@
+# QNX 8.0 aarch64le image for QEMU virt - rtprobe real-time harness
+# Build: mkifs qemu-aarch64.build ifs.bin
+# Run:   qemu-system-aarch64 -M virt -cpu cortex-a57 -m 1024 -nographic -kernel ifs.bin
+#
+# mkifs attributes are sticky and a new list replaces the previous one, so each
+# entry below carries every attribute it needs in a single block.
+
+[image=0x08000000 maxsize=0x08000000]
+
+[search=${QNX_TARGET}/aarch64le/lib]
+[search=${QNX_TARGET}/aarch64le/usr/lib]
+
+[virtual=aarch64le/boot/sys/startup-qemu-virt] startup-qemu-virt
+[virtual=aarch64le/boot/sys/procnto-smp-instr] procnto-smp-instr
+
+.bootstrap = {
+    startup-qemu-virt -v
+    procnto-smp-instr
+}
+
+[+script] .script = {
+    devc-ser8250 -u1 0x9000000,33
+    slogger2
+    waitfor /dev/slog2 2
+    rtprobe -d 20 -p 21 -i
+    on -T rtprobe_done slog2info -b rtprobe -f -t
+}
+
+[type=link] /usr/lib/libc.so=libc.so.6
+[type=link] /usr/lib/libm.so=libm.so.2
+[type=link] /usr/lib/libpthread.so=libpthread.so.2
+
+[virtual=/usr/bin/rtprobe perms=0755] ${QNX_TARGET}/aarch64le/bin/rtprobe
+[virtual=/usr/bin/slog2info perms=0755] ${QNX_TARGET}/aarch64le/usr/bin/slog2info
+[virtual=/proc/boot/libc.so.6 perms=0755] ${QNX_TARGET}/aarch64le/lib/libc.so.6
+[virtual=/etc/rtprobe.conf perms=0644 uid=0 gid=0] ${QNX_TARGET}/etc/rtprobe.conf
+[virtual=/data/readme.txt data=copy perms=0644] ${QNX_TARGET}/etc/rtprobe-readme.txt

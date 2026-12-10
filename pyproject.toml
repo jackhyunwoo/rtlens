@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtlens"
+version = "1.0.0"
+description = "Host-side real-time diagnostics for QNX 8.0: buildfile linting, pidin/trace analysis, QEMU runs and CI gates."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Hyeonwoo Choi" }]
+keywords = ["qnx", "rtos", "real-time", "tracing", "developer-tools"]
+dependencies = ["PyYAML>=6.0"]
+
+[project.scripts]
+rtlens = "rtlens.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+include = ["rtlens*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

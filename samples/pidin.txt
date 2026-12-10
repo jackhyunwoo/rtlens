@@ -1,0 +1,27 @@
+     pid tid name               prio STATE            Blocked
+       1   1 proc/boot/procnto-smp-instr 0f READY
+       1   2 proc/boot/procnto-smp-instr 0f RUNNING
+       1   3 proc/boot/procnto-smp-instr 0f READY
+       1   4 proc/boot/procnto-smp-instr 63r RECEIVING
+       2   1 proc/boot/dumper 21r RECEIVING
+       2   2 proc/boot/dumper 21r RECEIVING
+    4097   1 /usr/sbin/slogger2 12r RECEIVING
+    4102   1 /proc/boot/devc-ser8250 18f INTR 33
+    4110   1 /proc/boot/io-pkt-v6-hc 20r RECEIVING
+    4110   2 /proc/boot/io-pkt-v6-hc 20r RECEIVING
+    4110   3 /proc/boot/io-pkt-v6-hc 21f RUNNING
+    4110   4 /proc/boot/io-pkt-v6-hc 20r RECEIVING
+    4121   1 /usr/bin/rtprobe 10f CONDVAR 0x4012ab00
+    4121   2 /usr/bin/rtprobe 21f MUTEX 0x4012ab00
+    4121   3 /usr/bin/rtprobe 12r NANOSLEEP
+    4121   4 /usr/bin/rtprobe 21f READY
+    4122   1 /usr/bin/telemetry_srv 12f RECEIVING
+    4122   2 /usr/bin/telemetry_srv 12f RECEIVING
+    4123   1 /usr/bin/rtlogger 10f MUTEX 0x4012ab00
+    4200   1 /usr/sbin/qconn 10r RECEIVING
+    4201   1 /usr/sbin/sshd 10r RECEIVING
+    4202   1 /bin/sh 10r SIGWAITINFO
+    4202   2 /bin/sh 10r READY
+    4300   1 /usr/bin/app_core 30f RECEIVING
+    4300   2 /usr/bin/app_core 30f MUTEX 0x4012ab00
+    4300   3 /usr/bin/app_core 30f READY

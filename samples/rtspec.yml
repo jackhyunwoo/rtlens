@@ -1,0 +1,25 @@
+# rtlens gate policy for the rtprobe harness.
+# Run: rtlens gate --trace samples/rtprobe-healthy.log --policy samples/rtspec.yml
+version: 1
+
+# Defaults apply to every task unless the task overrides them below.
+max_dispatch_p99_us: 1000
+max_dispatch_us: 2000
+max_jitter_us: 250
+max_deadline_miss_rate: 0.0
+max_task_utilization: 0.85
+max_ipc_p99_us: 2000
+max_irq_us: 50
+forbid_priority_inversion: true
+forbid_buildfile_errors: true
+
+tasks:
+  control:
+    # 10 ms period, 8 ms deadline: a 400 us dispatch budget leaves room for work.
+    max_dispatch_p99_us: 400
+    max_dispatch_us: 900
+    max_jitter_us: 120
+  telemetry:
+    max_dispatch_p99_us: 900
+    max_dispatch_us: 1500
+    max_jitter_us: 300

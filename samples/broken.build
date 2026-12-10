@@ -1,0 +1,20 @@
+# Broken example used by the test suite and the codelab.
+# Every problem here is one rtlens should report before you flash a board.
+
+[image=0x04000000]
+[search=${QNX_TARGET}/aarch64le/lib]
+[perms=0755
+
+[virtual=/usr/bin/app] ${QNX_TARGET}/aarch64le/bin/app
+[typo=1]
+
+.bootstrap = {
+    procnto-smp-instr
+    startup-qemu-virt
+}
+
+[virtual=/usr/bin/app perms=9999] ${QNX_TARGET}/aarch64le/bin/app
+
+[type=link data=copy] /usr/lib/libc.so
+
+[virtual=/etc/app.conf uid=root gid=70000 perms=0644] ${QNX_TARGET}/etc/app.conf
