@@ -72,12 +72,30 @@ real QNX 8.0.
 ## Diagnosis, not just detection
 
 A parser tells you that a deadline was missed. rtlens names the likely cause and the
-next investigation step:
+next investigation step, so the output reads like a junior engineer's triage note
+rather than a regex hit.
 
-| Code | Detected | Candidate cause | Investigate first |
-| --- | --- | --- | --- |
-| `QNX-RT105` | `control` (prio 21) waited **3,200 µs** on mutex `0x4012ab00` held by `logger` (prio 10) with inheritance off, while `telemetry` (prio 12) could preempt the owner | Mutex created without `PTHREAD_PRIO_INHERIT`, so a medium-priority thread stretches a short critical section into milliseconds | `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)` where `logger` initialises `0x4012ab00` |
-| `QNX-RT101` | `control` missed **8/300** cycles (worst response 5,595 µs vs the 5,000 µs budget; dispatch p99 2,509 µs vs p50 92 µs) | Tail latency tied to blocking on `0x4012ab00` rather than steady CPU overload | Compare with `samples/rtprobe-healthy.log` (0 misses, p99 dispatch 112 µs) and re-run the gate with inheritance enabled |
+**QNX-RT105 — priority inversion on mutex 0x4012ab00**
+
+* **Detected**: control (prio 21) waited 3,200 µs on the mutex held by logger
+  (prio 10) with inheritance off, while telemetry (prio 12) could preempt the owner.
+* **Candidate cause**: the mutex is created without PTHREAD_PRIO_INHERIT, so a
+  medium-priority thread stretches a short critical section into milliseconds.
+* **Investigate first**: pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)
+  where logger initialises the mutex.
+
+**QNX-RT101 — deadline miss in control**
+
+* **Detected**: control missed 8/300 cycles (worst response 5,595 µs vs the 5,000 µs
+  budget; dispatch p99 2,509 µs vs p50 92 µs).
+* **Candidate cause**: tail latency is tied to blocking on 0x4012ab00 rather than
+  steady CPU overload.
+* **Investigate first**: compare with samples/rtprobe-healthy.log (0 misses, p99
+  dispatch 112 µs) and re-run the gate with inheritance enabled.
+
+The terminal prints the same three stages under each `ERR` line, and the HTML report
+has a **Diagnosis — Detected → Candidate Cause → Investigate First** table above the
+timeline, so a reviewer reads the story of the failure without opening a trace viewer.
 
 ## How I built it
 
