@@ -54,6 +54,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 @media(max-width:860px){.grid2{grid-template-columns:1fr}}
 footer{color:var(--muted);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:14px}
 .empty{color:var(--muted);font-style:italic}
+.diag{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}
+.diag td{font-size:13px}
+.diag .code{font-weight:700;white-space:nowrap}
+.diag .step{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+color:var(--muted);margin-bottom:2px}
 """
 
 
@@ -182,6 +187,37 @@ def _findings_table(findings: Sequence[Finding]) -> str:
     return (
         '<table><thead><tr><th>Severity</th><th>Code</th><th>Finding</th><th>Where</th>'
         "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+
+
+def _diagnosis_section(findings: Sequence[Finding]) -> str:
+    """One row per diagnostic code: Detected -> Candidate Cause -> Investigate First."""
+    seen = set()
+    rows: List[str] = []
+    for finding in findings:
+        diagnosis = finding.diagnosis
+        if not diagnosis or finding.code in seen:
+            continue
+        seen.add(finding.code)
+        rows.append(
+            "<tr>"
+            f'<td class="code"><code>{_esc(finding.code)}</code>'
+            f'<div class="hint">{_esc(finding.message)}</div></td>'
+            f'<td><span class="step">Detected</span>{_esc(diagnosis["detected"])}</td>'
+            f'<td><span class="step">Candidate cause</span>'
+            f'{_esc(diagnosis["candidate_cause"])}</td>'
+            f'<td><span class="step">Investigate first</span>'
+            f'{_esc(diagnosis["investigate_first"])}</td>'
+            "</tr>"
+        )
+    if not rows:
+        return ""
+    return (
+        "<h2>Diagnosis — Detected \u2192 Candidate Cause \u2192 Investigate First</h2>"
+        '<div class="diag"><table><thead><tr><th>Finding</th><th>Detected</th>'
+        "<th>Candidate cause</th><th>Investigate first</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table></div>"
     )
 
 
@@ -389,6 +425,7 @@ def render_html(
         _violations_section(violations),
         "<h2>Findings</h2>",
         _findings_table(all_findings),
+        _diagnosis_section(all_findings),
         "<h2>Scheduling timeline</h2>",
         '<div class="panel">' + _svg_timeline(report) + "</div>",
         "<h2>Dispatch latency distribution</h2>",

@@ -37,6 +37,15 @@ def test_trace_json(capsys):
     assert data["tasks"]["control"]["cycles"] == 300
 
 
+def test_trace_text_prints_the_three_stage_diagnosis(capsys):
+    assert main(["trace", str(SAMPLES / "rtprobe-bad.log")]) == 0
+    out = capsys.readouterr().out
+    assert "Detected:" in out
+    assert "Candidate cause:" in out
+    assert "Investigate first:" in out
+    assert "PTHREAD_PRIO_INHERIT" in out
+
+
 def test_gate_exit_codes():
     assert main(["gate", "--trace", str(SAMPLES / "rtprobe-healthy.log"), "--policy", str(SAMPLES / "rtspec.yml")]) == 0
     assert main(["gate", "--trace", str(SAMPLES / "rtprobe-bad.log"), "--policy", str(SAMPLES / "rtspec.yml")]) == 1

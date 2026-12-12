@@ -41,7 +41,12 @@ def _print_findings(findings: Sequence) -> None:
     ):
         where = f":{finding.line}" if finding.line else ""
         print(f"{SEVERITY_MARK.get(finding.severity, 'INFO')} {finding.code}{where}  {finding.message}")
-        if finding.hint:
+        diagnosis = getattr(finding, "diagnosis", None)
+        if diagnosis:
+            print(f"      Detected:          {diagnosis['detected']}")
+            print(f"      Candidate cause:   {diagnosis['candidate_cause']}")
+            print(f"      Investigate first: {diagnosis['investigate_first']}")
+        elif finding.hint:
             print(f"      → {finding.hint}")
 
 

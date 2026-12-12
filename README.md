@@ -17,6 +17,16 @@ The name is the job: a lens on real time.
 
 ## The problem
 
+**Problem**: QNX teams have `mkifs`, `pidin`, `slog2info`, and `tracelogger`, yet
+none of them fail a pull request when a real-time deadline silently slips from
+92 µs to 2.5 ms. Engineers still boot the target, eyeball `pidin`, and export
+traces to a desktop IDE by hand.
+
+**Solution**: `rtlens` turns a QNX 8.0 build recipe, a `pidin` snapshot, and an
+`RTRACE` log into a single CI pass/fail gate (`exit 1`, with the exact offending
+cycle and mutex address) plus a zero-JS offline HTML diagnostic report you can open
+in any browser.
+
 QNX gives you the tools to *build* a real-time system (`mkifs`, `qcc`, QEMU) and to
 *look* at one (`pidin`, `slog2info`, `tracelogger`). What it does not give you is a
 way to answer the question a team actually argues about before a release:
@@ -36,7 +46,7 @@ HTML report.
 | --- | --- | --- |
 | `rtlens buildfile` | an `mkifs` buildfile | missing `.bootstrap`, duplicate virtual paths, bad `perms`, dangling links, unknown attributes — with line numbers |
 | `rtlens pidin` | `pidin` snapshot from a live target | process/thread counts, FIFO/RR policy mix, mutex waiters, scheduling smells |
-| `rtlens trace` | `RTRACE` probe records | dispatch latency p50/p95/p99, jitter, deadline misses, IPC round trips, priority inversion |
+| `rtlens trace` | `RTRACE` probe records | dispatch latency p50/p95/p99, jitter, deadline misses, IPC round trips, priority inversion, and a 3-stage diagnosis for each error |
 | `rtlens report` | any of the above | one offline HTML file with timeline and histograms |
 | `rtlens gate` | trace + `rtspec.yml` | exit 0/1 for CI, with the actual value and the limit |
 | `rtlens run` | a QNX IFS image | boots it under QEMU and captures the serial log |
@@ -80,7 +90,7 @@ rtlens report --trace samples/rtprobe-bad.log --pidin samples/pidin.txt \
 Expected (abridged):
 
 ```
-samples/rtprobe-bad.log: 777 probe records · 3.00 s · 2 tasks · 8 deadline misses
+777 probe records · 3.00 s · 2 tasks · 8 deadline misses · 2 inversions
   control     n=300  dispatch p50/p99/max     92/  2509/  2531 µs  σ= 390  miss=8
   telemetry   n=60   dispatch p50/p99/max    507/  2428/  2527 µs  σ= 479  miss=0
 ERR  QNX-RT101  control: 8/300 cycles missed the 5000 us deadline
@@ -90,6 +100,28 @@ FAIL — 10 violation(s)
 ```
 
 The same inputs with `samples/rtprobe-healthy.log` exit **0**.
+
+## Diagnosis, not just detection
+
+A parser tells you that a deadline was missed. `rtlens` names the likely cause and
+the first place to look, in the terminal and in the HTML report
+(`Detected → Candidate Cause → Investigate First`):
+
+| Code | Detected | Candidate cause | Investigate first |
+| --- | --- | --- | --- |
+| `QNX-RT105` | `control` (prio 21) waited **3,200 µs** on mutex `0x4012ab00` held by `logger` (prio 10) with inheritance off, while `telemetry` (prio 12) could preempt the owner | Mutex created without `PTHREAD_PRIO_INHERIT`, so a medium-priority thread stretches a short critical section into milliseconds | `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)` where `logger` initialises `0x4012ab00` |
+| `QNX-RT101` | `control` missed **8/300** cycles (worst response 5,595 µs vs the 5,000 µs budget; dispatch p99 2,509 µs vs p50 92 µs) | Tail latency tied to blocking on `0x4012ab00` rather than steady CPU overload | Compare with `samples/rtprobe-healthy.log` (0 misses, p99 dispatch 112 µs) and re-run the gate with inheritance enabled |
+
+```
+$ rtlens trace samples/rtprobe-bad.log
+ERR  QNX-RT105  priority inversion on 0x4012ab00: control (prio 21) waited 3200 us ...
+      Detected:          control (prio 21) waited 3,200 µs on mutex 0x4012ab00 held by
+                         logger (prio 10, held 3,050 µs) with inheritance off;
+                         telemetry (prio 12) could preempt the owner
+      Candidate cause:   Mutex 0x4012ab00 is created without PTHREAD_PRIO_INHERIT ...
+      Investigate first: Check pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)
+                         where logger initialises mutex 0x4012ab00 ...
+```
 
 ## With a QNX 8.0 target
 
@@ -159,7 +191,7 @@ rtlens/
   cli.py         argparse front end, exit codes for CI
 target/rtprobe.c QNX 8.0 workload: channels, pulses, FIFO, PI mutex
 samples/         buildfiles, pidin snapshot, healthy and fault-injected traces
-tests/           50 tests, no QNX required
+tests/           55 tests, no QNX required
 ```
 
 Python 3.9+, one dependency (`PyYAML`). No JavaScript, no CDN, no telemetry.
@@ -167,13 +199,27 @@ Python 3.9+, one dependency (`PyYAML`). No JavaScript, no CDN, no telemetry.
 ## Tests
 
 ```sh
-python3 -m pytest tests -q      # 50 passed
+python3 -m pytest tests -q      # 55 passed
+```
+
+Three showcase runs, if you want to see the evidence rather than the count:
+
+```sh
+# 1) Priority inversion detection (with vs without PTHREAD_PRIO_INHERIT)
+pytest -q tests/test_trace.py -k "inversion"
+
+# 2) mkifs sticky attribute & [] reset grammar edge cases
+pytest -q tests/test_buildfile.py -k "sticky or reset"
+
+# 3) CI gate pass/fail exit codes (healthy=0, bad=1)
+rtlens gate --trace samples/rtprobe-healthy.log --policy samples/rtspec.yml
+rtlens gate --trace samples/rtprobe-bad.log --policy samples/rtspec.yml
 ```
 
 The suite covers the buildfile grammar (including attribute replacement and `[]`
 reset), `pidin` policy suffixes and false-positive guards, percentile math, dropped
-probe records, inversion detection with and without inheritance, policy overrides,
-HTML escaping, and every CLI exit code.
+probe records, inversion detection with and without inheritance, the 3-stage
+diagnosis payload, policy overrides, HTML escaping, and every CLI exit code.
 
 ## Roadmap
 

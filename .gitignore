@@ -8,3 +8,10 @@ dist/
 /*.serial.log
 /report.html
 /trace.log
+
+# local submission material (kept out of the public repository)
+/story-devpost.md
+/devpost-*.pdf
+/devpost-*.png
+/QNX-*.md
+/video/

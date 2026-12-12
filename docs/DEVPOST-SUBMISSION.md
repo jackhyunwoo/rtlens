@@ -24,6 +24,16 @@ Developer Tooling & Host Tools
 
 ## Inspiration
 
+**Problem**: QNX teams have `mkifs`, `pidin`, `slog2info`, and `tracelogger`, yet
+none of them fail a pull request when a real-time deadline silently slips from
+92 µs to 2.5 ms. Engineers still boot the target, eyeball `pidin`, and export
+traces to a desktop IDE by hand.
+
+**Solution**: `rtlens` turns a QNX 8.0 build recipe, a `pidin` snapshot, and an
+`RTRACE` log into a single CI pass/fail gate (`exit 1` with the exact offending cycle
+and mutex address) plus a zero-JS offline HTML diagnostic report you can open in any
+browser.
+
 Every QNX team eventually has the same argument before a release: “is this build
 still meeting its deadlines?” The tools to answer it exist — mkifs, pidin, slog2info,
 tracelogger — but they are separate, target-bound, and mostly read by a human on a
@@ -44,8 +54,8 @@ rtlens is a host-side toolkit with one lens on real time:
    scheduling smells without false-flagging the kernel’s idle threads.
 3. **`rtlens trace`** analyses `RTRACE` records from a target probe: dispatch latency
    p50/p95/p99, jitter, deadline misses, IPC round-trip and queue time, IRQ handler
-   time, and priority inversion (waiter priority above owner priority with no
-   inheritance).
+   time, and priority inversion — with a **3-stage diagnosis** (Detected → Candidate
+   Cause → Investigate First) under every error.
 4. **`rtlens report`** writes one self-contained HTML file — timeline, histograms,
    tables, findings — with inline SVG and no JavaScript, so it opens anywhere.
 5. **`rtlens gate`** evaluates a `rtspec.yml` budget with per-task overrides and exits
@@ -58,6 +68,16 @@ The repository also contains `target/rtprobe.c`, a QNX 8.0 workload built on nat
 channels, pulses, SCHED_FIFO threads and `PTHREAD_PRIO_INHERIT`, plus an aarch64le
 mkifs buildfile and a qcc Makefile, so every number in the demo can be reproduced on
 real QNX 8.0.
+
+## Diagnosis, not just detection
+
+A parser tells you that a deadline was missed. rtlens names the likely cause and the
+next investigation step:
+
+| Code | Detected | Candidate cause | Investigate first |
+| --- | --- | --- | --- |
+| `QNX-RT105` | `control` (prio 21) waited **3,200 µs** on mutex `0x4012ab00` held by `logger` (prio 10) with inheritance off, while `telemetry` (prio 12) could preempt the owner | Mutex created without `PTHREAD_PRIO_INHERIT`, so a medium-priority thread stretches a short critical section into milliseconds | `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)` where `logger` initialises `0x4012ab00` |
+| `QNX-RT101` | `control` missed **8/300** cycles (worst response 5,595 µs vs the 5,000 µs budget; dispatch p99 2,509 µs vs p50 92 µs) | Tail latency tied to blocking on `0x4012ab00` rather than steady CPU overload | Compare with `samples/rtprobe-healthy.log` (0 misses, p99 dispatch 112 µs) and re-run the gate with inheritance enabled |
 
 ## How I built it
 
@@ -72,7 +92,7 @@ real QNX 8.0.
   the parser.
 * **Deterministic stats.** Percentiles are computed directly (no numpy), so the JSON,
   the HTML and the gate can never disagree.
-* **Tests as the spec.** 50 tests cover attribute replacement, `[]` reset, policy
+* **Tests as the spec.** 55 tests cover attribute replacement, `[]` reset, policy
   suffixes, percentile edges, dropped records, inversion with and without
   inheritance, HTML escaping and every CLI exit code.
 * **A real failure, injected.** `rtprobe -i` removes `PTHREAD_PRIO_INHERIT`, which
@@ -101,8 +121,7 @@ real QNX 8.0.
 * A complete loop from image recipe to CI decision, in one installable command.
 * A report that a judge can open in a browser with no server and no network.
 * A demo failure that is reproducible with one flag on a real QNX 8.0 image.
-* 50 host tests, a GitHub Actions workflow that asserts the gate both passes and
-  fails, and a 30-minute codelab that teaches the underlying QNX concepts.
+* 55 host tests and a 30-minute codelab that teaches the underlying QNX concepts.
 
 ## What I learned
 
@@ -123,7 +142,7 @@ real QNX 8.0.
 ## Built with
 
 `Python` · `QNX 8.0` · `QNX Neutrino` · `mkifs` · `qcc` · `pidin` · `slog2` · `QEMU` ·
-`aarch64` · `PyYAML` · `GitHub Actions` · `MIT License`
+`aarch64` · `PyYAML` · `MIT License`
 
 ## Try it out
 

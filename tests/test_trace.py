@@ -106,3 +106,45 @@ def test_empty_trace_is_safe():
     report = analyze_trace("no probes here\n")
     assert report.records == 0
     assert report.to_dict()["window_s"] == 0.0
+
+
+def test_deadline_miss_and_inversion_carry_a_three_stage_diagnosis():
+    report = bad()
+    miss = next(f for f in report.findings if f.code == "QNX-RT101")
+    inversion = next(f for f in report.findings if f.code == "QNX-RT105")
+    for finding in (miss, inversion):
+        assert finding.detected
+        assert finding.candidate_cause
+        assert finding.investigate_first
+        assert finding.diagnosis == {
+            "detected": finding.detected,
+            "candidate_cause": finding.candidate_cause,
+            "investigate_first": finding.investigate_first,
+        }
+    assert "8/300" in miss.detected and "2,509" in miss.detected
+    assert "0x4012ab00" in inversion.detected
+    assert "logger (prio 10" in inversion.detected
+    assert "telemetry (prio 12)" in inversion.detected
+    assert "PTHREAD_PRIO_INHERIT" in inversion.candidate_cause
+    assert "PTHREAD_PRIO_INHERIT" in inversion.investigate_first
+
+
+def test_diagnosis_is_serialised_in_json_but_absent_when_clean():
+    payload = bad().to_dict()
+    codes = {f["code"]: f for f in payload["findings"]}
+    assert codes["QNX-RT105"]["diagnosis"]["candidate_cause"]
+    assert healthy().findings == []
+    for finding in analyze_trace("RTRACE v1 kind=mark label=go ts=1\n").findings:
+        assert "diagnosis" not in finding.to_dict()
+
+
+def test_miss_without_mutex_records_still_gets_a_cause():
+    text = "\n".join(
+        f"RTRACE v1 kind=task task=t seq={s} prio=10 period_us=1000 deadline_us=500 "
+        f"wake={s * 1000} start={s * 1000 + 100_000} end={s * 1000 + 900_000}"
+        for s in range(1, 40)
+    )
+    miss = next(f for f in analyze_trace(text).findings if f.code == "QNX-RT101")
+    assert miss.diagnosis
+    assert "CPU overload" in miss.candidate_cause
+    assert "mutex" not in miss.candidate_cause

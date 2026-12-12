@@ -385,12 +385,60 @@ def analyze_trace(text: str) -> TraceReport:
     return report
 
 
+def _mid_priority_tasks(report: TraceReport, owner_prio: int, waiter_prio: int) -> List[TaskStats]:
+    """Tasks that sit between an owner and a waiter can stretch a mutex wait."""
+    return [
+        task
+        for task in report.tasks.values()
+        if task.cycles and owner_prio < task.cycles[0].prio < waiter_prio
+    ]
+
+
 def _analyze_findings(report: TraceReport) -> List[Finding]:
     findings: List[Finding] = []
 
     for task in report.tasks.values():
         if task.misses:
             worst = max(task.cycles, key=lambda c: c.response_ns)
+            blocking = [
+                event
+                for event in report.mutex_events
+                if event.inversion and event.waiter == task.name
+            ]
+            detected = (
+                f"{task.name}: {task.misses}/{len(task.cycles)} cycles missed the "
+                f"{worst.deadline_us:g} \u00b5s deadline (worst seq {worst.seq}, response "
+                f"{worst.response_ns / 1000:,.0f} \u00b5s); dispatch p99 "
+                f"{task.dispatch.p99 / 1000:,.0f} \u00b5s vs p50 "
+                f"{task.dispatch.p50 / 1000:,.0f} \u00b5s (max "
+                f"{task.dispatch.maximum / 1000:,.0f} \u00b5s)"
+            )
+            if blocking:
+                mutex = sorted({event.mutex for event in blocking})[0]
+                candidate_cause = (
+                    f"Tail latency is tied to blocking on mutex {mutex} (priority "
+                    f"inversion), not steady CPU overload: p50 stays at "
+                    f"{task.dispatch.p50 / 1000:,.0f} \u00b5s while p99 reaches "
+                    f"{task.dispatch.p99 / 1000:,.0f} \u00b5s and only "
+                    f"{task.misses} of {len(task.cycles)} cycles are late"
+                )
+                investigate_first = (
+                    f"Compare the {mutex} wait records with a known-good trace "
+                    "(samples/rtprobe-healthy.log: 0 misses, p99 dispatch 112 \u00b5s) and "
+                    "re-run rtlens gate with PTHREAD_PRIO_INHERIT enabled"
+                )
+            else:
+                candidate_cause = (
+                    f"Tail latency dominates: p99 {task.dispatch.p99 / 1000:,.0f} \u00b5s "
+                    f"against p50 {task.dispatch.p50 / 1000:,.0f} \u00b5s with only "
+                    f"{task.misses}/{len(task.cycles)} cycles late points to a blocking "
+                    "wait or a long non-preemptible section rather than CPU overload"
+                )
+                investigate_first = (
+                    "Look at the slowest cycles in the timeline panel (worst seq "
+                    f"{worst.seq}), then check mutex and IPC records in the same window "
+                    "for the blocking wait that pushed them past the deadline"
+                )
             findings.append(
                 Finding(
                     "QNX-RT101",
@@ -401,6 +449,9 @@ def _analyze_findings(report: TraceReport) -> List[Finding]:
                     f"{worst.response_ns / 1000:.0f} us)",
                     "Compare dispatch latency with the deadline to separate scheduler "
                     "delay from too much work inside the cycle.",
+                    detected=detected,
+                    candidate_cause=candidate_cause,
+                    investigate_first=investigate_first,
                 )
             )
         if task.dispatch.p99 > 1_000_000:
@@ -440,6 +491,13 @@ def _analyze_findings(report: TraceReport) -> List[Finding]:
 
     for event in report.mutex_events:
         if event.inversion:
+            between = _mid_priority_tasks(report, event.owner_prio, event.waiter_prio)
+            preemptors = ", ".join(
+                f"{task.name} (prio {task.cycles[0].prio})" for task in between
+            )
+            preempt_text = (
+                f"; {preemptors} could preempt the owner" if preemptors else ""
+            )
             findings.append(
                 Finding(
                     "QNX-RT105",
@@ -451,6 +509,24 @@ def _analyze_findings(report: TraceReport) -> List[Finding]:
                     "Initialise the mutex with PTHREAD_PRIO_INHERIT or raise the owner "
                     "priority; unbounded inversion is the classic cause of missed "
                     "deadlines.",
+                    detected=(
+                        f"{event.waiter} (prio {event.waiter_prio}) waited "
+                        f"{event.wait_ns / 1000:,.0f} \u00b5s on mutex {event.mutex} held by "
+                        f"{event.owner} (prio {event.owner_prio}, held "
+                        f"{event.held_ns / 1000:,.0f} \u00b5s) with inheritance off"
+                        f"{preempt_text}"
+                    ),
+                    candidate_cause=(
+                        f"Mutex {event.mutex} is created without PTHREAD_PRIO_INHERIT, so "
+                        "a medium-priority thread can preempt the low-priority owner and "
+                        "stretch a short critical section into milliseconds"
+                    ),
+                    investigate_first=(
+                        "Check pthread_mutexattr_setprotocol(&attr, "
+                        "PTHREAD_PRIO_INHERIT) where "
+                        f"{event.owner} initialises mutex {event.mutex}; then re-run "
+                        "rtlens gate and confirm the inversion is gone"
+                    ),
                 )
             )
 

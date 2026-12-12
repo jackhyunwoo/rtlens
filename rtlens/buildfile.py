@@ -52,22 +52,44 @@ SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
 @dataclass
 class Finding:
-    """One lint result tied to a line in the buildfile."""
+    """One lint result tied to a line in the buildfile.
+
+    Findings that carry enough evidence to name a cause also fill in the three
+    diagnostic stages, so the text output and the HTML report can show
+    ``Detected -> Candidate Cause -> Investigate First`` instead of a bare error.
+    """
 
     code: str
     severity: str
     line: int
     message: str
     hint: str = ""
+    detected: str = ""
+    candidate_cause: str = ""
+    investigate_first: str = ""
+
+    @property
+    def diagnosis(self) -> Optional[Dict[str, str]]:
+        if not (self.detected or self.candidate_cause or self.investigate_first):
+            return None
+        return {
+            "detected": self.detected,
+            "candidate_cause": self.candidate_cause,
+            "investigate_first": self.investigate_first,
+        }
 
     def to_dict(self) -> Dict[str, object]:
-        return {
+        data: Dict[str, object] = {
             "code": self.code,
             "severity": self.severity,
             "line": self.line,
             "message": self.message,
             "hint": self.hint,
         }
+        diagnosis = self.diagnosis
+        if diagnosis:
+            data["diagnosis"] = diagnosis
+        return data
 
 
 @dataclass

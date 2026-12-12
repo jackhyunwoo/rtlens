@@ -39,6 +39,15 @@ def test_report_has_no_network_dependencies():
     assert "<script" not in html
 
 
+def test_report_shows_the_three_stage_diagnosis():
+    html = build_report()
+    assert "Diagnosis" in html
+    assert "Detected" in html and "Candidate cause" in html
+    assert "Investigate first" in html
+    assert "PTHREAD_PRIO_INHERIT" in html
+    assert html.count("<span class=\"step\">Detected</span>") == 2
+
+
 def test_report_shows_pass_banner_with_an_empty_violation_list():
     assert "FAIL" in build_report(violations=True)
     trace = analyze_trace((SAMPLES / "rtprobe-healthy.log").read_text())

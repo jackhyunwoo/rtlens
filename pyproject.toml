@@ -9,7 +9,7 @@ description = "Host-side real-time diagnostics for QNX 8.0: buildfile linting, p
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Hyeonwoo Choi" }]
+authors = [{ name = "rtlens contributors" }]
 keywords = ["qnx", "rtos", "real-time", "tracing", "developer-tools"]
 dependencies = ["PyYAML>=6.0"]
 
